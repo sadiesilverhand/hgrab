@@ -147,7 +147,7 @@ await (async () => {
         if (deleteAfter) {
             console.log("removing leftover cia..");
             await unlink(fileName);
-            if (nds) {
+            if (nds && type == "native") {
                 await unlink(forwarderPath);
             }
         }
