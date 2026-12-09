@@ -33,7 +33,7 @@ export async function loadSeedDB(): Promise<void> {
 }
 
 // very shoddy and probably inconsistent across decives but it's probably "good enough"
-export async function find3DSMount(): Promise<string | undefined> {
+export async function find3DSMount(): Promise<string[] | undefined[]> {
     return new Promise(async (r) => {
         const mounts = await Bun.file("/proc/mounts").text();
 
@@ -41,7 +41,7 @@ export async function find3DSMount(): Promise<string | undefined> {
             .trim()
             .split("\n")
             .map((line) => {
-                return line.split(" ")[1];
+                return line.split(" ")[1]?.replace(/\\040/g, " ");
             })
             .filter((p) => {
                 if (!p) return false;
@@ -71,24 +71,19 @@ export async function find3DSMount(): Promise<string | undefined> {
                 return !isVirtual;
             });
 
-        drives.forEach(async (d) => {
-            if (!d) return;
+        for (const d of drives) {
+            if (!d) continue;
 
-            const read = await readdir(d, {
-                recursive: false,
-            });
+            const entries = await readdir(d);
 
-            let hasDataDir = false;
-            let hasGM9Dir = false;
-
-            read.forEach((r) => {
-                if (r.split("/").pop() == "Nintendo 3DS") hasDataDir = true;
-                if (r.split("/").pop() == "gm9") hasGM9Dir = true;
-            });
-
-            if (hasDataDir && hasGM9Dir) {
-                r(d);
+            if (entries.includes("Nintendo 3DS") && entries.includes("gm9")) {
+                r([d, "native"]);
             }
-        });
+            if (entries.includes("atmosphere")) {
+                r([d, "switch"]);
+            }
+        }
+
+        r([undefined, undefined]);
     });
 }

@@ -44,6 +44,7 @@ in the case of yanbf, ensure the `generator` binary is in your PATH as `yanbf`, 
 i would prefer to use something more usage agnostic and easier to bundle than yanbf, but it's the simplest solution for now  
 hgrab currently does not support disabling forwarder creation for nds games  
 i would like to implement gba title support at some point, but without hshop hosting relevant files i think it's out of scope
+also there's some support for tico on a modded switch (because i wanted it), exclusively for nds roms because installing CIAs is a pain in my ass and i'm not doing that
 
 ## relevant repos
 [NRT_Forwarder](https://github.com/RocketRobz/NTR_Forwarder)

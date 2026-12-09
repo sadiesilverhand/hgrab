@@ -78,56 +78,71 @@ await (async () => {
 
         console.log("installing file :3");
 
-        const mount = await find3DSMount();
+        const [mount, type] = await find3DSMount();
 
-        if (!mount) {
-            throw "could not find mounted 3ds card";
+        if (!mount || !type) {
+            console.log(mount, type);
+
+            throw "could not find mounted sd card";
         }
 
-        console.log("found mounted sd card at ", mount);
+        console.log("found mounted sd card at", mount, "of type", type);
 
         // TODO: ensure the required files are actually in gm9/
 
-        await loadSeedDB();
+        if (type == "native") await loadSeedDB();
 
         let forwarderPath = "";
 
         if (nds) {
-            const ndsPath = "/roms/nds/" + fileName;
+            let filePrefix = "";
 
-            forwarderPath = await generateForwarder(
-                fileName,
-                ndsPath,
-            );
+            switch (type) {
+                case "native":
+                    filePrefix = "/roms/nds/";
+                    break;
+                case "switch":
+                    filePrefix = "/tico/roms/nds/";
+                    break;
+                default:
+                    throw "invalid mount type ?";
+            }
 
-            await copyFile(fileName, mount + ndsPath)
+            const ndsPath = filePrefix + fileName;
+
+            if (type == "native")
+                forwarderPath = await generateForwarder(fileName, ndsPath);
+
+            console.log("moving file to", mount + ndsPath);
+            await copyFile(fileName, mount + ndsPath);
         }
 
-        proc = Bun.spawn(
-            [
-                "custominstall",
-                nds ? forwarderPath : fileName,
-                "-m",
-                mount + "/gm9/out/movable.sed",
-                "-b",
-                mount + "/gm9/out/boot9.bin",
-                "-s",
-                seedPath,
-                "--sd",
-                mount,
-            ],
-            {
-                stdin: "inherit",
-                stdout: "inherit",
-                stderr: "inherit",
-                env: {
-                    ...process.env,
-                    SEEDDB_PATH: seedPath,
+        if (type == "native")
+            proc = Bun.spawn(
+                [
+                    "custominstall",
+                    nds ? forwarderPath : fileName,
+                    "-m",
+                    mount + "/gm9/out/movable.sed",
+                    "-b",
+                    mount + "/gm9/out/boot9.bin",
+                    "-s",
+                    seedPath,
+                    "--sd",
+                    mount,
+                ],
+                {
+                    stdin: "inherit",
+                    stdout: "inherit",
+                    stderr: "inherit",
+                    env: {
+                        ...process.env,
+                        SEEDDB_PATH: seedPath,
+                    },
                 },
-            },
-        );
+            );
 
-        exitCode = await proc.exited;
+        exitCode = type == "3ds" ? await proc.exited : 0;
 
         if (deleteAfter) {
             console.log("removing leftover cia..");
