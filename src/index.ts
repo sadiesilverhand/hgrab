@@ -20,7 +20,7 @@ await (async () => {
             `
             USAGE
 
-            hgrab $(url) [...args]
+            hgrab $(url or list file path) [...args]
 
             ARGS
 
@@ -59,7 +59,7 @@ await (async () => {
                 ),
         );
 
-        const fileName = fileNameFactory(details);
+        let fileName = fileNameFactory(details);
 
         let proc = Bun.spawn(
             ["wget", "-q", "--show-progress", "-O", fileName, details.dl],
@@ -108,11 +108,12 @@ await (async () => {
                     throw "invalid mount type ?";
             }
 
+            if (type != "native") fileName = fileName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
             const ndsPath = filePrefix + fileName;
 
             if (type == "native")
                 forwarderPath = await generateForwarder(fileName, ndsPath);
-
+            
             console.log("moving file to", mount + ndsPath);
             await copyFile(fileName, mount + ndsPath);
         }
