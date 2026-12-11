@@ -1,16 +1,20 @@
 import pc from "picocolors";
 import { fileNameFactory } from "./fileNameFactory";
-import { parseID, parseDetails } from "./parseDetails";
+import { parseID, parseDetails, closeBrowser, xvfb } from "./parseDetails";
 import { find3DSMount, loadSeedDB, seedPath } from "./install";
 import { unlink } from "node:fs/promises";
 import { generateForwarder } from "./forwarder";
 import { copyFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 await (async () => {
     const args = process.argv.slice(2);
 
     // definitely accurate and foolproof guys
-    const url = args.find((v) => v.startsWith("http"));
+    const path = args.find(
+        (v) => v.startsWith("http") || existsSync(resolve(v)),
+    );
 
     let install = false;
     let deleteAfter = false;
@@ -31,25 +35,65 @@ await (async () => {
 
         return;
     }
+
     args.forEach((a) => {
         if (a == "-i") install = true;
         if (a == "-ra") deleteAfter = true;
     });
 
-    if (!url) {
-        console.log("provide url silly :3");
+    if (!path) {
+        console.log("provide url or file path silly :3");
         return;
     }
 
+    const urls = path.startsWith("http")
+        ? [path]
+        : readFileSync(path)
+              .toString()
+              .split("\n")
+              .filter((url) => url && !url.startsWith("#") && url !== "");
+    if (urls.length > 1) console.log(pc.cyan("downloading from list file"));
+
+    try {
+        {
+            for (const url of urls) {
+                const exitCode = await downloadFile({
+                    url,
+                    deleteAfter,
+                    install,
+                });
+                if (exitCode !== 0) {
+                    process.exitCode = exitCode;
+                    return;
+                }
+            }
+        }
+    } finally {
+        await closeBrowser();
+        xvfb?.kill("SIGTERM");
+    }
+
+    console.log(pc.magenta("all done.. enjoy !! :P"));
+})();
+
+async function downloadFile({
+    url,
+    deleteAfter,
+    install,
+}: {
+    url: string;
+    deleteAfter: boolean;
+    install: boolean;
+}): Promise<number> {
     const parse = parseID(url);
 
     if (parse) {
         const details = await parseDetails(parse);
-        if (!details) {
+        if (!details || !details.dl || !details.id) {
             console.log(
                 "could not parse details, try loading the page and ensuring the captcha is completed?",
             );
-            return;
+            return 1;
         }
 
         console.log(
@@ -61,7 +105,7 @@ await (async () => {
 
         let fileName = fileNameFactory(details);
 
-        let proc = Bun.spawn(
+        const proc = Bun.spawn(
             ["wget", "-q", "--show-progress", "-O", fileName, details.dl],
             {
                 stdin: "inherit",
@@ -70,11 +114,11 @@ await (async () => {
             },
         );
 
-        let exitCode = await proc.exited;
+        const exitCode = await proc.exited;
 
         const nds = details.extension == "nds";
 
-        if (!install) process.exit(exitCode);
+        if (exitCode !== 0 || !install) return exitCode;
 
         console.log("installing file :3");
 
@@ -108,18 +152,23 @@ await (async () => {
                     throw "invalid mount type ?";
             }
 
-            if (type != "native") fileName = fileName.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            let destinationFileName = fileName;
+
+            if (type != "native")
+                destinationFileName = fileName
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "");
             const ndsPath = filePrefix + fileName;
 
             if (type == "native")
                 forwarderPath = await generateForwarder(fileName, ndsPath);
-            
-            console.log("moving file to", mount + ndsPath);
-            await copyFile(fileName, mount + ndsPath);
+
+            console.log("moving file to", mount + filePrefix + destinationFileName);
+            await copyFile(fileName, mount + filePrefix + destinationFileName);
         }
 
-        if (type == "native")
-            proc = Bun.spawn(
+        if (type == "native") {
+            const installer = Bun.spawn(
                 [
                     "custominstall",
                     nds ? forwarderPath : fileName,
@@ -143,7 +192,9 @@ await (async () => {
                 },
             );
 
-        exitCode = type == "3ds" ? await proc.exited : 0;
+            const installCode = await installer.exited;
+            if (installCode !== 0) return installCode;
+        }
 
         if (deleteAfter) {
             console.log("removing leftover cia..");
@@ -153,8 +204,10 @@ await (async () => {
             }
         }
 
-        console.log("all done.. enjoy !! :P");
+        console.log("finished downloading", details.title, details.type);
 
-        process.exit(exitCode);
+        return 0;
+    } else {
+        throw pc.redBright("failed to parse info :(");
     }
-})();
+}
