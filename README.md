@@ -45,6 +45,7 @@ i would prefer to use something more usage agnostic and easier to bundle than ya
 hgrab currently does not support disabling forwarder creation for nds games  
 i would like to implement gba title support at some point, but without hshop hosting relevant files i think it's out of scope
 also there's some support for tico on a modded switch (because i wanted it), exclusively for nds roms because installing CIAs is a pain in my ass and i'm not doing that
+the captcha solver is kinda bulky so expect some usage unfortunately
 
 ## relevant repos
 [NRT_Forwarder](https://github.com/RocketRobz/NTR_Forwarder)
